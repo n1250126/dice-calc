@@ -1,0 +1,1857 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#071512" />
+  <title>ダイス・ターゲット | スマホ最適化 計算パズル</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --felt-bg: radial-gradient(circle at 50% 15%, #164639 0%, #0b261f 55%, #071512 100%);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-top: env(safe-area-inset-top, 0px);
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background: #040d0b;
+      color: #f1f5f9;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* アプリ本体シェル（デフォルト：モバイル全画面／広い画面では中央カラム） */
+    #app-shell {
+      height: 100dvh;
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      background: var(--felt-bg);
+      background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0), var(--felt-bg);
+      background-size: 18px 18px, 100% 100%;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* PC・タブレット向け「スマホ枠」プレビューモード */
+    body.phone-frame-mode {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 30%, #1e293b 0%, #020617 100%);
+      padding: 16px;
+    }
+
+    body.phone-frame-mode #app-shell {
+      width: 390px;
+      height: min(844px, calc(100dvh - 32px));
+      max-width: 390px;
+      border-radius: 40px;
+      border: 8px solid #1e293b;
+      box-shadow:
+        0 25px 60px -12px rgba(0, 0, 0, 0.85),
+        0 0 0 2px rgba(148, 163, 184, 0.25),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    /* サイコロ共通スタイル */
+    .die-base {
+      position: relative;
+      border-radius: 14px;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.15s ease, opacity 0.18s ease, filter 0.18s ease;
+    }
+
+    .die-black {
+      background: linear-gradient(145deg, #27272a 0%, #111114 60%, #09090b 100%);
+      border: 1.5px solid rgba(251, 191, 36, 0.45);
+      box-shadow:
+        0 6px 14px -3px rgba(0, 0, 0, 0.65),
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.15),
+        inset 0 -3px 5px rgba(0, 0, 0, 0.85);
+      color: #fef3c7;
+    }
+
+    .die-white {
+      background: linear-gradient(145deg, #ffffff 0%, #f1f5f9 65%, #e2e8f0 100%);
+      border: 1.5px solid #cbd5e1;
+      box-shadow:
+        0 6px 12px -3px rgba(0, 0, 0, 0.48),
+        inset 0 2px 3px rgba(255, 255, 255, 0.95),
+        inset 0 -3px 5px rgba(148, 163, 184, 0.45);
+      color: #0f172a;
+      cursor: pointer;
+    }
+
+    .die-white:active {
+      transform: scale(0.91);
+    }
+
+    .die-white.used {
+      opacity: 0.36;
+      transform: scale(0.9);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(52, 211, 153, 0.55);
+      filter: grayscale(40%);
+    }
+
+    /* サイコロのロールアニメーション */
+    @keyframes diceRoll {
+      0%   { transform: rotate(0deg) scale(1); }
+      25%  { transform: rotate(-14deg) scale(1.08) translateY(-4px); }
+      55%  { transform: rotate(12deg) scale(0.94) translateY(2px); }
+      80%  { transform: rotate(-5deg) scale(1.03); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+    .rolling {
+      animation: diceRoll 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* ピップグリッド */
+    .pip-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      width: 100%;
+      height: 100%;
+      padding: 15%;
+      gap: 6%;
+    }
+    .pip {
+      width: 100%;
+      height: 100%;
+      border-radius: 9999px;
+      align-self: center;
+      justify-self: center;
+    }
+    .pip-dark {
+      background: radial-gradient(circle at 35% 35%, #334155, #0f172a);
+    }
+    .pip-red {
+      background: radial-gradient(circle at 35% 35%, #ef4444, #b91c1c);
+    }
+    .pip-gold {
+      background: radial-gradient(circle at 35% 35%, #fde68a, #d97706);
+      box-shadow: 0 0 5px rgba(251, 191, 36, 0.45);
+    }
+
+    /* キーパッドボタンの心地よい押下感 */
+    .tap-btn {
+      transition: transform 0.08s ease, background-color 0.12s ease, box-shadow 0.1s ease;
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.38);
+    }
+    .tap-btn:active {
+      transform: translateY(2px) scale(0.96);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.38);
+    }
+
+    /* ボトムシートのスライドアップアニメーション */
+    @keyframes sheetUp {
+      from { transform: translateY(100%); }
+      to   { transform: translateY(0); }
+    }
+    .animate-sheet-up {
+      animation: sheetUp 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.95); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.2s ease-out forwards;
+    }
+
+    /* スクロールバー非表示（横スクロールチップ・数式欄用） */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 縦スクロール領域の細いスクロールバー */
+    .thin-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+
+    /* 紙吹雪キャンバス */
+    #confetti-canvas {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 70;
+    }
+
+    /* セーフエリア下部パディング */
+    .pb-safe {
+      padding-bottom: max(10px, var(--safe-bottom));
+    }
+    .pt-safe {
+      padding-top: max(8px, var(--safe-top));
+    }
+  </style>
+</head>
+<body>
+  <!-- アプリ本体シェル -->
+  <div id="app-shell">
+    <!-- 正解演出用紙吹雪 -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- トースト通知 -->
+    <div id="toast" class="hidden absolute top-14 left-1/2 -translate-x-1/2 z-[80] px-4 py-2 rounded-full bg-slate-900/95 border border-emerald-400/60 text-emerald-200 text-xs font-bold shadow-2xl whitespace-nowrap"></div>
+
+    <!-- =====================================================================
+         スリムヘッダー（タイトル・セグメント切替・スマホ枠トグル・ルール）
+         ===================================================================== -->
+    <header class="shrink-0 pt-safe px-3 pb-2 bg-slate-950/70 backdrop-blur-md border-b border-emerald-500/20 flex items-center justify-between gap-2 z-20">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 text-sm font-black shadow shrink-0">
+          🎲
+        </div>
+        <h1 class="text-sm font-black tracking-tight text-white truncate">ダイス・ターゲット</h1>
+      </div>
+
+      <!-- セグメント切替（プレイ / カスタム） -->
+      <div class="flex items-center bg-slate-900/90 p-0.5 rounded-xl border border-slate-700/70 shrink-0">
+        <button id="tab-play" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 text-white shadow transition">
+          プレイ
+        </button>
+        <button id="tab-custom" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-300 hover:text-white transition">
+          カスタム
+        </button>
+      </div>
+
+      <!-- 右側アイコンボタン群 -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <!-- PC・タブレット時のみ表示するスマホ枠トグル -->
+        <button id="btn-phone-frame" type="button" class="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-[11px] font-bold text-slate-200 transition" title="スマホ実機サイズ枠の切替">
+          📱<span id="phone-frame-label">枠</span>
+        </button>
+        <button id="btn-rules" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600/60 text-[11px] font-bold text-slate-200 transition">
+          ルール
+        </button>
+      </div>
+    </header>
+
+    <!-- =====================================================================
+         プレイモード（1画面完結・スクロール不要の縦型レイアウト）
+         ===================================================================== -->
+    <main id="play-view" class="flex-1 flex flex-col justify-between overflow-hidden px-3 pt-2.5 pb-safe gap-2">
+
+      <!-- 上部グループ：ターゲット領域 ＋ フィードバック/ヒント -->
+      <div class="flex flex-col gap-2 shrink-0">
+        <!-- ターゲット領域（黒サイコロ2個 + = + 目標バッジ + 振り直し） -->
+        <section class="bg-slate-950/65 border border-amber-500/30 rounded-2xl px-3 py-2.5 flex items-center justify-between gap-2 shadow-lg">
+          <div class="flex items-center gap-2">
+            <!-- 黒ダイス1（10〜60） -->
+            <div id="black-die-tens" class="die-base die-black w-12 h-12 flex items-center justify-center text-xl font-black tracking-tight shrink-0">
+              40
+            </div>
+            <span class="text-base font-black text-amber-400/80">+</span>
+            <!-- 黒ダイス2（1〜6） -->
+            <div id="black-die-ones" class="die-base die-black w-12 h-12 flex items-center justify-center relative shrink-0"></div>
+            <span class="text-base font-black text-amber-400/80">=</span>
+            <!-- ターゲット数値バッジ -->
+            <div class="flex flex-col items-center justify-center bg-gradient-to-b from-amber-500/25 to-amber-600/10 border border-amber-400/50 rounded-xl px-3 py-1 min-w-[60px]">
+              <span class="text-[9px] uppercase tracking-wider text-amber-300 font-extrabold leading-none">TARGET</span>
+              <span id="target-value" class="text-2xl font-black text-amber-300 leading-tight">43</span>
+            </div>
+          </div>
+
+          <!-- 右側：スコアミニ表示 & 振り直しボタン -->
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <div class="flex items-center gap-1.5 text-[10px] font-bold text-slate-300 bg-slate-900/80 px-2 py-0.5 rounded-full border border-slate-700/60">
+              <span>正解 <strong id="score-solved" class="text-emerald-400">0</strong></span>
+              <span class="text-slate-600">|</span>
+              <span>🔥<strong id="score-streak" class="text-amber-400">0</strong></span>
+            </div>
+            <button id="btn-roll" type="button" class="tap-btn px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black text-xs flex items-center gap-1">
+              <span>🎲</span><span>振り直し</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- フィードバック／ヒント表示バー（必要時のみコンパクト表示） -->
+        <div id="status-banner" class="hidden rounded-xl px-3 py-2 text-xs font-bold border leading-snug"></div>
+      </div>
+
+      <!-- 中央グループ：数式バー ＋ 白サイコロ5個ドック -->
+      <div class="flex flex-col gap-2.5 flex-1 justify-center min-h-0">
+        <!-- 数式バー -->
+        <section class="flex flex-col gap-1">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-[11px] font-bold text-slate-300">数式（白5個すべて使用）</span>
+            <span id="remaining-badge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              残り 5 個
+            </span>
+          </div>
+          <div id="expression-display" class="h-[58px] bg-slate-950/90 border-2 border-slate-700/80 rounded-2xl px-3 flex items-center justify-between gap-2 overflow-hidden">
+            <div id="expression-tokens" class="flex-1 flex items-center gap-1 text-xl font-black whitespace-nowrap overflow-x-auto no-scrollbar">
+              <span class="text-slate-500 text-xs font-medium">白サイコロや演算子をタップ...</span>
+            </div>
+            <div id="live-preview" class="shrink-0 text-sm font-mono font-extrabold text-amber-300/90 pl-2 border-l border-slate-800"></div>
+          </div>
+        </section>
+
+        <!-- 白サイコロ5個ドック（横1列均等配置） -->
+        <section class="bg-slate-950/45 border border-emerald-500/20 rounded-2xl px-2 py-3">
+          <div id="white-dice-container" class="grid grid-cols-5 gap-2 justify-items-center"></div>
+        </section>
+      </div>
+
+      <!-- 下部グループ：親指ゾーン固定ボトムキーパッド（各ボタン48px以上） -->
+      <section class="shrink-0 flex flex-col gap-2 pt-1">
+        <!-- 1段目：四則演算 ＋ 累乗 -->
+        <div class="grid grid-cols-5 gap-2">
+          <button type="button" data-op="+" class="tap-btn h-12 rounded-xl bg-slate-800/95 active:bg-slate-700 border border-slate-600/60 text-white font-black text-2xl flex items-center justify-center">+</button>
+          <button type="button" data-op="-" class="tap-btn h-12 rounded-xl bg-slate-800/95 active:bg-slate-700 border border-slate-600/60 text-white font-black text-2xl flex items-center justify-center">−</button>
+          <button type="button" data-op="*" class="tap-btn h-12 rounded-xl bg-slate-800/95 active:bg-slate-700 border border-slate-600/60 text-white font-black text-2xl flex items-center justify-center">×</button>
+          <button type="button" data-op="/" class="tap-btn h-12 rounded-xl bg-slate-800/95 active:bg-slate-700 border border-slate-600/60 text-white font-black text-2xl flex items-center justify-center">÷</button>
+          <button type="button" data-op="^" class="tap-btn h-12 rounded-xl bg-indigo-900/90 active:bg-indigo-800 border border-indigo-400/50 text-indigo-200 font-black text-2xl flex items-center justify-center" title="累乗">^</button>
+        </div>
+
+        <!-- 2段目：カッコ・1文字戻す・全消去 -->
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" data-paren="(" class="tap-btn h-12 rounded-xl bg-slate-800/90 active:bg-slate-700 border border-slate-600/60 text-amber-300 font-black text-xl flex items-center justify-center">(</button>
+          <button type="button" data-paren=")" class="tap-btn h-12 rounded-xl bg-slate-800/90 active:bg-slate-700 border border-slate-600/60 text-amber-300 font-black text-xl flex items-center justify-center">)</button>
+          <button id="btn-backspace" type="button" class="tap-btn h-12 rounded-xl bg-slate-700/90 active:bg-slate-600 border border-slate-500/50 text-slate-100 font-bold text-base flex items-center justify-center gap-1">
+            <span>⌫</span><span class="text-xs">戻す</span>
+          </button>
+          <button id="btn-clear" type="button" class="tap-btn h-12 rounded-xl bg-rose-950/90 active:bg-rose-900 border border-rose-500/40 text-rose-200 font-black text-base flex items-center justify-center">
+            C
+          </button>
+        </div>
+
+        <!-- 3段目：ヒント・全解・判定する（メインボタン） -->
+        <div class="grid grid-cols-12 gap-2">
+          <button id="btn-hint" type="button" class="col-span-3 tap-btn h-13 min-h-[50px] rounded-xl bg-sky-950/90 active:bg-sky-900 border border-sky-400/40 text-sky-200 font-bold text-xs flex flex-col items-center justify-center leading-tight">
+            <span class="text-sm">💡</span><span>ヒント</span>
+          </button>
+          <button id="btn-all-solutions" type="button" class="col-span-3 tap-btn h-13 min-h-[50px] rounded-xl bg-indigo-950/95 active:bg-indigo-900 border border-indigo-400/50 text-indigo-200 font-bold text-xs flex flex-col items-center justify-center leading-tight">
+            <span class="text-sm">📋</span><span>全解</span>
+          </button>
+          <button id="btn-submit" type="button" class="col-span-6 tap-btn h-13 min-h-[50px] rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 active:from-amber-300 active:to-amber-400 text-slate-950 font-black text-base shadow-lg flex items-center justify-center gap-1.5">
+            <span>✔</span><span>判定する</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- =====================================================================
+         カスタム出目検証モード（縦スクロール対応・スマホタップ最適化）
+         ===================================================================== -->
+    <section id="custom-view" class="hidden flex-1 flex-col overflow-y-auto thin-scroll px-3 pt-3 pb-safe gap-3">
+      <!-- 黒サイコロ選択 -->
+      <div class="bg-slate-950/70 border border-amber-500/30 rounded-2xl p-3 flex flex-col gap-2.5 shrink-0">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold text-amber-300">黒のサイコロ（目標値）</span>
+          <div class="flex items-center gap-2">
+            <span id="custom-target-preview" class="text-xs font-black text-slate-950 bg-amber-400 px-2.5 py-0.5 rounded-full">目標: 43</span>
+            <button id="btn-custom-random" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-600/60 text-[11px] font-bold text-slate-200">
+              🎲 ランダム
+            </button>
+          </div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400 mb-1 font-bold">十の位 (10〜60)</div>
+          <div id="custom-black-tens-btns" class="grid grid-cols-6 gap-1.5"></div>
+        </div>
+        <div>
+          <div class="text-[10px] text-slate-400 mb-1 font-bold">一の位 (1〜6)</div>
+          <div id="custom-black-ones-btns" class="grid grid-cols-6 gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- 白サイコロ5つ選択（タップで1〜6を切り替え） -->
+      <div class="bg-slate-950/70 border border-emerald-500/30 rounded-2xl p-3 flex flex-col gap-2.5 shrink-0">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold text-white">白のサイコロ 5つ（タップで値を選択）</span>
+          <span class="text-[10px] text-slate-400">順不同・すべて使用</span>
+        </div>
+        <div id="custom-white-slots" class="grid grid-cols-5 gap-2"></div>
+        <!-- 選択中スロットの1〜6パレット -->
+        <div class="bg-slate-900/90 rounded-xl p-2 border border-slate-700/70">
+          <div id="custom-white-palette-label" class="text-[10px] text-emerald-300 font-bold mb-1.5 text-center">白1 の出目を変更:</div>
+          <div id="custom-white-palette" class="grid grid-cols-6 gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- 検索実行ボタン -->
+      <button id="btn-apply-custom" type="button" class="shrink-0 tap-btn w-full h-12 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-black text-sm shadow-lg flex items-center justify-center gap-1.5">
+        <span>🔍</span><span>すべての解を検索する</span>
+      </button>
+
+      <!-- カスタム結果マウント領域 -->
+      <div id="custom-solutions-mount" class="hidden flex-col gap-3 pb-4"></div>
+    </section>
+
+    <!-- =====================================================================
+         ボトムシート型「全解一覧」モーダル（プレイモード用）
+         ===================================================================== -->
+    <div id="solutions-sheet-backdrop" class="hidden absolute inset-0 z-50 bg-black/75 backdrop-blur-xs flex flex-col justify-end">
+      <div id="solutions-sheet" class="animate-sheet-up bg-slate-900 border-t border-indigo-400/40 rounded-t-3xl h-[88%] w-full flex flex-col overflow-hidden shadow-2xl">
+        <!-- ハンドルバー & ヘッダー -->
+        <div class="shrink-0 pt-2.5 pb-2 px-4 bg-slate-950/80 border-b border-slate-800">
+          <div class="w-10 h-1 bg-slate-600/80 rounded-full mx-auto mb-2"></div>
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-black text-white flex items-center gap-1.5">
+                <span>📋</span> すべての解一覧
+              </h2>
+              <p id="sheet-subtitle" class="text-[11px] text-slate-400 mt-0.5"></p>
+            </div>
+            <button id="btn-close-sheet" type="button" class="w-8 h-8 rounded-full bg-slate-800 text-slate-200 font-bold text-sm flex items-center justify-center">
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <!-- ボトムシート本体（全解ビューアをマウント） -->
+        <div id="sheet-solutions-mount" class="flex-1 flex flex-col overflow-hidden"></div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         ルールモーダル
+         ===================================================================== -->
+    <div id="rules-modal" class="hidden absolute inset-0 z-60 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+      <div class="animate-pop bg-slate-900 border border-emerald-500/40 rounded-3xl w-full max-h-[85%] flex flex-col overflow-hidden shadow-2xl">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-slate-950/60">
+          <h2 class="text-sm font-black text-white flex items-center gap-1.5"><span>📜</span> ゲームのルール</h2>
+          <button id="btn-close-rules" type="button" class="w-7 h-7 rounded-full bg-slate-800 text-slate-300 font-bold text-xs flex items-center justify-center">✕</button>
+        </div>
+        <div class="p-4 overflow-y-auto thin-scroll text-xs text-slate-200 space-y-2.5 leading-relaxed">
+          <p><strong class="text-amber-300">● 目標値（黒サイコロ2個）：</strong>10〜60と1〜6の和（11〜66）を作ります。</p>
+          <p><strong class="text-white">● 計算用（白サイコロ5個）：</strong>5つすべてを<strong class="text-emerald-300">順不同でちょうど1回ずつ</strong>使います。</p>
+          <p><strong class="text-emerald-300">● 使える演算：</strong>四則演算（<span class="font-mono">+ − × ÷</span>）、累乗（<span class="font-mono">^</span>）、カッコ（<span class="font-mono">( )</span>）のみ。</p>
+          <p><strong class="text-indigo-300">● 累乗のルール：</strong>指数はサイコロの出目、またはサイコロで作れる式のみ使用可能です。</p>
+          <p><strong class="text-rose-300">● 無効な計算：</strong>数字の連結、単項マイナス（先頭や「(」直後の−）、0除算、0^0、負数の非整数乗、絶対値1e7超え。</p>
+          <div class="bg-slate-950/80 rounded-xl p-2.5 border border-slate-800 text-[11px] text-slate-300">
+            <div class="font-bold text-emerald-300 mb-0.5">演算の優先順位</div>
+            ( ) ＞ ^（右結合） ＞ × ÷ ＞ + −
+          </div>
+          <div class="bg-slate-950/80 rounded-xl p-2.5 border border-slate-800 text-[11px] text-slate-400">
+            ⌨️ PCではキーボード（1-6, + - * / ^ ( ), Backspace, Enter）でも操作できます。
+          </div>
+        </div>
+        <div class="p-3 border-t border-slate-800 bg-slate-950/60">
+          <button id="btn-close-rules-bottom" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs">閉じる</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * ダイス・ターゲット（スマホ最適化・全解表示対応）
+     * 1. 安全な再帰下降パーサー（eval不使用）
+     * 2. 2段階ビットマスクDP（Subset DP）＋代数的正規化による高速全解探索エンジン
+     * 3. モバイルファーストUI（100dvh 1画面完結・ボトムキーパッド・ボトムシート）
+     * ============================================================================
+     */
+
+    const EPSILON = 1e-9;
+    const MAX_ABS_VALUE = 1e7;
+    const MAX_SOLUTIONS_CAP = 5000;
+    const PAGE_SIZE = 100;
+
+    const PIP_POSITIONS = {
+      1: [4],
+      2: [2, 6],
+      3: [2, 4, 6],
+      4: [0, 2, 6, 8],
+      5: [0, 2, 4, 6, 8],
+      6: [0, 2, 3, 5, 6, 8]
+    };
+
+    // ゲーム状態
+    const state = {
+      mode: 'play', // 'play' | 'custom'
+      blackTens: 40,
+      blackOnes: 3,
+      target: 43,
+      whiteDice: [2, 3, 4, 5, 6],
+      tokens: [], // { type: 'die', dieIndex, value } | { type: 'op', value } | { type: 'paren', value }
+      allSolutions: null,
+      playerMatchedExpr: null,
+      hintLevel: 0,
+      solvedCurrent: false,
+      viewedAllCurrent: false,
+      stats: { solved: 0, streak: 0 },
+      // カスタムモード状態
+      customBlackTens: 40,
+      customBlackOnes: 3,
+      customWhiteDice: [2, 3, 4, 5, 6],
+      customSelectedSlot: 0
+    };
+
+    // 全解一覧UIのフィルター状態
+    const viewerState = {
+      filterChip: 'all', // 'all' | 'arith' | 'pow' | 'intExp' | 'noParen'
+      keyword: '',
+      sortBy: 'simple', // 'simple' | 'pow' | 'short'
+      visibleCount: PAGE_SIZE
+    };
+
+    // DOM参照
+    const el = {
+      toast: document.getElementById('toast'),
+      tabPlay: document.getElementById('tab-play'),
+      tabCustom: document.getElementById('tab-custom'),
+      btnPhoneFrame: document.getElementById('btn-phone-frame'),
+      phoneFrameLabel: document.getElementById('phone-frame-label'),
+      playView: document.getElementById('play-view'),
+      customView: document.getElementById('custom-view'),
+      blackDieTens: document.getElementById('black-die-tens'),
+      blackDieOnes: document.getElementById('black-die-ones'),
+      targetValue: document.getElementById('target-value'),
+      scoreSolved: document.getElementById('score-solved'),
+      scoreStreak: document.getElementById('score-streak'),
+      btnRoll: document.getElementById('btn-roll'),
+      statusBanner: document.getElementById('status-banner'),
+      remainingBadge: document.getElementById('remaining-badge'),
+      exprDisplay: document.getElementById('expression-display'),
+      exprTokens: document.getElementById('expression-tokens'),
+      livePreview: document.getElementById('live-preview'),
+      whiteDiceContainer: document.getElementById('white-dice-container'),
+      btnBackspace: document.getElementById('btn-backspace'),
+      btnClear: document.getElementById('btn-clear'),
+      btnHint: document.getElementById('btn-hint'),
+      btnAllSolutions: document.getElementById('btn-all-solutions'),
+      btnSubmit: document.getElementById('btn-submit'),
+      // カスタムUI
+      customTargetPreview: document.getElementById('custom-target-preview'),
+      customBlackTensBtns: document.getElementById('custom-black-tens-btns'),
+      customBlackOnesBtns: document.getElementById('custom-black-ones-btns'),
+      customWhiteSlots: document.getElementById('custom-white-slots'),
+      customWhitePaletteLabel: document.getElementById('custom-white-palette-label'),
+      customWhitePalette: document.getElementById('custom-white-palette'),
+      btnCustomRandom: document.getElementById('btn-custom-random'),
+      btnApplyCustom: document.getElementById('btn-apply-custom'),
+      customSolutionsMount: document.getElementById('custom-solutions-mount'),
+      // ボトムシート
+      sheetBackdrop: document.getElementById('solutions-sheet-backdrop'),
+      sheetSubtitle: document.getElementById('sheet-subtitle'),
+      sheetSolutionsMount: document.getElementById('sheet-solutions-mount'),
+      btnCloseSheet: document.getElementById('btn-close-sheet'),
+      // ルールモーダル
+      rulesModal: document.getElementById('rules-modal'),
+      btnRules: document.getElementById('btn-rules'),
+      btnCloseRules: document.getElementById('btn-close-rules'),
+      btnCloseRulesBottom: document.getElementById('btn-close-rules-bottom')
+    };
+
+    /**
+     * 軽いハプティクス（対応端末のみ安全に振動）
+     */
+    function haptic(ms = 12) {
+      try {
+        if (navigator.vibrate) navigator.vibrate(ms);
+      } catch (_) {}
+    }
+
+    /**
+     * ============================================================================
+     * 1. 安全な再帰下降パーサー（eval不使用）＆ トークナイザー
+     * ============================================================================
+     */
+    function tokenizeExpressionString(exprStr) {
+      const tokens = [];
+      for (let i = 0; i < exprStr.length; i++) {
+        const ch = exprStr[i];
+        if (ch === ' ' || ch === '\t') continue;
+        if (ch >= '1' && ch <= '6') {
+          tokens.push({ type: 'die', value: parseInt(ch, 10) });
+        } else if (ch === '+' || ch === '-' || ch === '−') {
+          tokens.push({ type: 'op', value: ch === '+' ? '+' : '-' });
+        } else if (ch === '*' || ch === '×') {
+          tokens.push({ type: 'op', value: '*' });
+        } else if (ch === '/' || ch === '÷') {
+          tokens.push({ type: 'op', value: '/' });
+        } else if (ch === '^') {
+          tokens.push({ type: 'op', value: '^' });
+        } else if (ch === '(' || ch === ')') {
+          tokens.push({ type: 'paren', value: ch });
+        } else {
+          return null;
+        }
+      }
+      return tokens;
+    }
+
+    function evaluateTokens(tokens) {
+      if (!tokens || tokens.length === 0) {
+        return { ok: false, error: '数式が入力されていません。' };
+      }
+
+      let pos = 0;
+      const peek = () => (pos < tokens.length ? tokens[pos] : null);
+      const consume = () => tokens[pos++];
+
+      function parseExpr() {
+        let left = parseTerm();
+        while (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+          const op = consume().value;
+          const right = parseTerm();
+          left = op === '+' ? left + right : left - right;
+          if (!Number.isFinite(left) || Math.abs(left) > MAX_ABS_VALUE) {
+            throw new Error('計算結果が上限を超えています。');
+          }
+        }
+        return left;
+      }
+
+      function parseTerm() {
+        let left = parsePower();
+        while (peek() && peek().type === 'op' && (peek().value === '*' || peek().value === '/')) {
+          const op = consume().value;
+          const right = parsePower();
+          if (op === '/') {
+            if (Math.abs(right) < EPSILON) throw new Error('0で割ることはできません。');
+            left = left / right;
+          } else {
+            left = left * right;
+          }
+          if (!Number.isFinite(left) || Math.abs(left) > MAX_ABS_VALUE) {
+            throw new Error('計算結果が上限を超えています。');
+          }
+        }
+        return left;
+      }
+
+      function parsePower() {
+        const base = parseFactor();
+        if (peek() && peek().type === 'op' && peek().value === '^') {
+          consume();
+          const exp = parsePower(); // 右結合
+          if (Math.abs(base) < EPSILON && Math.abs(exp) < EPSILON) throw new Error('0^0は無効です。');
+          if (Math.abs(base) < EPSILON && exp < 0) throw new Error('0の負数乗は無効です。');
+          if (base < 0 && Math.abs(exp - Math.round(exp)) > EPSILON) throw new Error('負数の非整数乗は無効です。');
+          if (Math.abs(base) > 1 && exp > 30) throw new Error('累乗の値が大きすぎます。');
+          const res = Math.pow(base, exp);
+          if (!Number.isFinite(res) || Math.abs(res) > MAX_ABS_VALUE) {
+            throw new Error('累乗の結果が上限を超えています。');
+          }
+          return res;
+        }
+        return base;
+      }
+
+      function parseFactor() {
+        const tok = peek();
+        if (!tok) throw new Error('式の途中で終わっています。');
+        if (tok.type === 'die') {
+          consume();
+          return tok.value;
+        }
+        if (tok.type === 'paren' && tok.value === '(') {
+          consume();
+          const val = parseExpr();
+          if (!peek() || peek().type !== 'paren' || peek().value !== ')') {
+            throw new Error('閉じカッコ「)」が足りません。');
+          }
+          consume();
+          return val;
+        }
+        if (tok.type === 'op' && tok.value === '-') {
+          throw new Error('単項マイナスは使用できません。');
+        }
+        throw new Error('数式の構文が正しくありません。');
+      }
+
+      try {
+        const value = parseExpr();
+        if (pos < tokens.length) throw new Error('余分な記号またはカッコがあります。');
+        return { ok: true, value };
+      } catch (err) {
+        return { ok: false, error: err.message || '構文エラーです。' };
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 2. 代数的正規化＆2段階ビットマスクDP（Subset DP）全解探索エンジン
+     * ============================================================================
+     */
+    function makeLeafNode(val) {
+      return { type: 'num', expr: String(val), usesPow: false, usesFracOrNegExp: false, val };
+    }
+
+    function buildNormalizedNode(op, left, right, expVal = null) {
+      const usesPow = left.usesPow || right.usesPow || op === '^';
+      let usesFracOrNegExp = left.usesFracOrNegExp || right.usesFracOrNegExp;
+      if (op === '^' && expVal !== null) {
+        if (expVal < -EPSILON || Math.abs(expVal - Math.round(expVal)) > EPSILON) {
+          usesFracOrNegExp = true;
+        }
+      }
+
+      if (op === '+' || op === '-') {
+        const pos = [];
+        const neg = [];
+        if (left.type === 'add') { pos.push(...left.pos); neg.push(...left.neg); }
+        else pos.push(left.expr);
+
+        if (op === '+') {
+          if (right.type === 'add') { pos.push(...right.pos); neg.push(...right.neg); }
+          else pos.push(right.expr);
+        } else {
+          if (right.type === 'add') { neg.push(...right.pos); pos.push(...right.neg); }
+          else neg.push(right.expr);
+        }
+        pos.sort();
+        neg.sort();
+        if (pos.length === 0) return null;
+        let expr = pos.join(' + ');
+        if (neg.length > 0) expr += ' − ' + neg.join(' − ');
+        return { type: 'add', pos, neg, expr, usesPow, usesFracOrNegExp };
+      }
+
+      if (op === '*' || op === '/') {
+        const num = [];
+        const den = [];
+        const wrapAdd = (n) => (n.type === 'add' ? `(${n.expr})` : n.expr);
+        if (left.type === 'mul') { num.push(...left.num); den.push(...left.den); }
+        else num.push(wrapAdd(left));
+
+        if (op === '*') {
+          if (right.type === 'mul') { num.push(...right.num); den.push(...right.den); }
+          else num.push(wrapAdd(right));
+        } else {
+          if (right.type === 'mul') { den.push(...right.num); num.push(...right.den); }
+          else den.push(wrapAdd(right));
+        }
+        num.sort();
+        den.sort();
+        let expr = num.join(' × ');
+        if (den.length > 0) expr += ' ÷ ' + den.join(' ÷ ');
+        return { type: 'mul', num, den, expr, usesPow, usesFracOrNegExp };
+      }
+
+      if (op === '^') {
+        const baseStr = left.type === 'num' ? left.expr : `(${left.expr})`;
+        const expStr = right.type === 'num' ? right.expr : `(${right.expr})`;
+        return { type: 'pow', expr: `${baseStr} ^ ${expStr}`, usesPow: true, usesFracOrNegExp };
+      }
+      return null;
+    }
+
+    function normalizePlayerTokens(tokens) {
+      let pos = 0;
+      const peek = () => (pos < tokens.length ? tokens[pos] : null);
+      const consume = () => tokens[pos++];
+
+      function pExpr() {
+        let node = pTerm();
+        while (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+          const op = consume().value;
+          node = buildNormalizedNode(op, node, pTerm());
+        }
+        return node;
+      }
+      function pTerm() {
+        let node = pPower();
+        while (peek() && peek().type === 'op' && (peek().value === '*' || peek().value === '/')) {
+          const op = consume().value;
+          node = buildNormalizedNode(op, node, pPower());
+        }
+        return node;
+      }
+      function pPower() {
+        const base = pFactor();
+        if (peek() && peek().type === 'op' && peek().value === '^') {
+          consume();
+          return buildNormalizedNode('^', base, pPower());
+        }
+        return base;
+      }
+      function pFactor() {
+        const tok = peek();
+        if (tok.type === 'die') { consume(); return makeLeafNode(tok.value); }
+        consume();
+        const inner = pExpr();
+        consume();
+        return inner;
+      }
+      try {
+        const root = pExpr();
+        return root ? root.expr : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function valKey(v) {
+      return Math.abs(v) < EPSILON ? '0' : Number(v.toPrecision(10)).toString();
+    }
+
+    function safePow(base, exp) {
+      if (Math.abs(base) < EPSILON && Math.abs(exp) < EPSILON) return null;
+      if (Math.abs(base) < EPSILON && exp < 0) return null;
+      if (base < 0 && Math.abs(exp - Math.round(exp)) > EPSILON) return null;
+      if (Math.abs(base) > 1 && exp > 25) return null;
+      if (Math.abs(base) < 1 && Math.abs(base) > EPSILON && exp < -25) return null;
+      const res = Math.pow(base, exp);
+      if (!Number.isFinite(res) || Math.abs(res) > MAX_ABS_VALUE) return null;
+      return res;
+    }
+
+    function solveAllDicePuzzles(diceValues, target, quickCheckOnly = false) {
+      const t0 = performance.now();
+      const N = 5;
+      const FULL_MASK = (1 << N) - 1;
+      const dp = Array.from({ length: 1 << N }, () => new Map());
+
+      for (let i = 0; i < N; i++) {
+        const v = diceValues[i];
+        dp[1 << i].set(valKey(v), { val: v, derivations: [] });
+      }
+
+      const MAX_DERIVS_PER_STATE = quickCheckOnly ? 1 : 28;
+      const MAX_STATES_PER_MASK = quickCheckOnly ? 600 : 2400;
+
+      function addState(mask, val, deriv) {
+        if (!Number.isFinite(val) || Math.abs(val) > MAX_ABS_VALUE) return;
+        const k = valKey(val);
+        const map = dp[mask];
+        let entry = map.get(k);
+        if (!entry) {
+          if (map.size >= MAX_STATES_PER_MASK) return;
+          entry = { val, derivations: [] };
+          map.set(k, entry);
+        }
+        if (entry.derivations.length < MAX_DERIVS_PER_STATE) {
+          entry.derivations.push(deriv);
+        }
+      }
+
+      for (let mask = 1; mask <= FULL_MASK; mask++) {
+        if ((mask & (mask - 1)) === 0) continue;
+        const isFull = mask === FULL_MASK;
+
+        for (let sub = (mask - 1) & mask; sub > 0; sub = (sub - 1) & mask) {
+          const other = mask ^ sub;
+          if (sub > other) continue;
+          const mapA = dp[sub];
+          const mapB = dp[other];
+          if (mapA.size === 0 || mapB.size === 0) continue;
+
+          for (const [kA, eA] of mapA) {
+            const a = eA.val;
+            for (const [kB, eB] of mapB) {
+              const b = eB.val;
+              const tryAdd = (val, op, lm, lk, rm, rk, expVal = null) => {
+                if (val === null || !Number.isFinite(val) || Math.abs(val) > MAX_ABS_VALUE) return;
+                if (isFull && Math.abs(val - target) >= EPSILON) return;
+                addState(mask, val, { lm, lk, rm, rk, op, expVal });
+              };
+
+              tryAdd(a + b, '+', sub, kA, other, kB);
+              tryAdd(a * b, '*', sub, kA, other, kB);
+              tryAdd(a - b, '-', sub, kA, other, kB);
+              tryAdd(b - a, '-', other, kB, sub, kA);
+              if (Math.abs(b) > EPSILON) tryAdd(a / b, '/', sub, kA, other, kB);
+              if (Math.abs(a) > EPSILON) tryAdd(b / a, '/', other, kB, sub, kA);
+              tryAdd(safePow(a, b), '^', sub, kA, other, kB, b);
+              tryAdd(safePow(b, a), '^', other, kB, sub, kA, a);
+            }
+          }
+        }
+      }
+
+      const targetKey = valKey(target);
+      const targetEntry = dp[FULL_MASK].get(targetKey);
+      if (quickCheckOnly) {
+        return { hasSolution: Boolean(targetEntry && targetEntry.derivations.length > 0) };
+      }
+      if (!targetEntry || targetEntry.derivations.length === 0) {
+        return { solutions: [], truncated: false, elapsedMs: Math.round(performance.now() - t0) };
+      }
+
+      const memo = new Map();
+      const MAX_NODES_PER_SUBSTATE = 24;
+      let truncated = false;
+
+      function reconstruct(mask, key, limit) {
+        const memoKey = `${mask}|${key}`;
+        if (memo.has(memoKey)) return memo.get(memoKey);
+        const entry = dp[mask].get(key);
+        if (!entry) return [];
+        if ((mask & (mask - 1)) === 0) {
+          const leaf = [makeLeafNode(entry.val)];
+          memo.set(memoKey, leaf);
+          return leaf;
+        }
+
+        const results = [];
+        const seenExpr = new Set();
+        for (const d of entry.derivations) {
+          const leftNodes = reconstruct(d.lm, d.lk, MAX_NODES_PER_SUBSTATE);
+          const rightNodes = reconstruct(d.rm, d.rk, MAX_NODES_PER_SUBSTATE);
+          for (const ln of leftNodes) {
+            for (const rn of rightNodes) {
+              const node = buildNormalizedNode(d.op, ln, rn, d.expVal);
+              if (!node || seenExpr.has(node.expr)) continue;
+              seenExpr.add(node.expr);
+              results.push(node);
+              if (results.length >= limit) {
+                if (mask === FULL_MASK) truncated = true;
+                memo.set(memoKey, results);
+                return results;
+              }
+            }
+          }
+        }
+        memo.set(memoKey, results);
+        return results;
+      }
+
+      const rawNodes = reconstruct(FULL_MASK, targetKey, MAX_SOLUTIONS_CAP);
+      const verifiedSolutions = [];
+      const finalSeen = new Set();
+
+      for (const node of rawNodes) {
+        if (finalSeen.has(node.expr)) continue;
+        const toks = tokenizeExpressionString(node.expr);
+        if (!toks) continue;
+        const evalRes = evaluateTokens(toks);
+        if (!evalRes.ok || Math.abs(evalRes.value - target) >= EPSILON) continue;
+
+        finalSeen.add(node.expr);
+        verifiedSolutions.push({
+          expr: node.expr,
+          usesPow: node.usesPow,
+          usesFracOrNegExp: node.usesFracOrNegExp,
+          parenCount: (node.expr.match(/\(/g) || []).length,
+          length: node.expr.length
+        });
+      }
+
+      return {
+        solutions: verifiedSolutions,
+        truncated,
+        elapsedMs: Math.round(performance.now() - t0)
+      };
+    }
+
+    function ensureAllSolutionsComputed() {
+      if (!state.allSolutions) {
+        state.allSolutions = solveAllDicePuzzles(state.whiteDice, state.target, false);
+      }
+      return state.allSolutions;
+    }
+
+    /**
+     * ============================================================================
+     * 3. 全解一覧ビューア（ボトムシート & カスタム画面内共通）
+     * ============================================================================
+     */
+    function getFilteredAndSortedSolutions(solutions) {
+      const list = solutions.filter((item) => {
+        if (viewerState.filterChip === 'arith' && item.usesPow) return false;
+        if (viewerState.filterChip === 'pow' && !item.usesPow) return false;
+        if (viewerState.filterChip === 'intExp' && item.usesFracOrNegExp) return false;
+        if (viewerState.filterChip === 'noParen' && item.parenCount > 0) return false;
+        if (viewerState.keyword.trim() !== '') {
+          const kw = viewerState.keyword.trim().replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
+          if (!item.expr.includes(kw)) return false;
+        }
+        return true;
+      });
+
+      list.sort((a, b) => {
+        if (viewerState.sortBy === 'simple') {
+          if (a.usesPow !== b.usesPow) return a.usesPow ? 1 : -1;
+          if (a.usesFracOrNegExp !== b.usesFracOrNegExp) return a.usesFracOrNegExp ? 1 : -1;
+          if (a.parenCount !== b.parenCount) return a.parenCount - b.parenCount;
+          if (a.length !== b.length) return a.length - b.length;
+          return a.expr.localeCompare(b.expr);
+        }
+        if (viewerState.sortBy === 'pow') {
+          if (a.usesPow !== b.usesPow) return a.usesPow ? -1 : 1;
+          if (a.parenCount !== b.parenCount) return a.parenCount - b.parenCount;
+          return a.expr.localeCompare(b.expr);
+        }
+        if (a.length !== b.length) return a.length - b.length;
+        return a.expr.localeCompare(b.expr);
+      });
+      return list;
+    }
+
+    function renderSolutionsViewer(mountEl, isSheetMode) {
+      const data = ensureAllSolutionsComputed();
+      const total = data.solutions.length;
+      const arithCount = data.solutions.filter((s) => !s.usesPow).length;
+      const powCount = total - arithCount;
+      const filtered = getFilteredAndSortedSolutions(data.solutions);
+      const visible = filtered.slice(0, viewerState.visibleCount);
+
+      const chipDefs = [
+        { id: 'all', label: `すべて(${total})` },
+        { id: 'arith', label: `四則のみ(${arithCount})` },
+        { id: 'pow', label: `累乗あり(${powCount})` },
+        { id: 'intExp', label: '整数指数' },
+        { id: 'noParen', label: 'カッコなし' }
+      ];
+
+      mountEl.innerHTML = `
+        <!-- 固定コントロール上部 -->
+        <div class="${isSheetMode ? 'shrink-0 px-3.5 pt-2.5 pb-2 bg-slate-900 border-b border-slate-800' : ''} flex flex-col gap-2">
+          <!-- サマリー + 一括コピー -->
+          <div class="flex items-center justify-between gap-2 bg-slate-950/75 border border-indigo-500/30 rounded-xl px-3 py-2">
+            <div class="min-w-0">
+              <div class="text-xs font-black text-white">
+                全 <span class="text-amber-300 text-sm">${total.toLocaleString()}</span> 通り${data.truncated ? ' (上限5,000)' : ''}
+              </div>
+              <div class="text-[10px] text-slate-400">
+                四則:${arithCount} / 累乗:${powCount} (${data.elapsedMs}ms)
+              </div>
+            </div>
+            <button type="button" data-action="copy-all" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-600 active:bg-emerald-500 text-white text-[11px] font-bold">
+              📋 一括コピー
+            </button>
+          </div>
+
+          <!-- 横スクロール絞り込みチップ -->
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            ${chipDefs
+              .map(
+                (c) => `
+              <button type="button" data-chip="${c.id}" class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                viewerState.filterChip === c.id
+                  ? 'bg-indigo-600 text-white border-indigo-400'
+                  : 'bg-slate-800 text-slate-300 border-slate-700'
+              }">
+                ${c.label}
+              </button>`
+              )
+              .join('')}
+          </div>
+
+          <!-- 検索欄 & 並び替え -->
+          <div class="grid grid-cols-12 gap-1.5">
+            <input
+              type="text"
+              data-role="keyword-input"
+              value="${escapeHtml(viewerState.keyword)}"
+              placeholder="絞り込み (例: ^, ÷, 2^3)"
+              class="col-span-7 bg-slate-950/90 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400"
+            />
+            <select data-role="sort-select" class="col-span-5 bg-slate-950/90 border border-slate-700 rounded-xl px-2 py-1.5 text-[11px] font-bold text-slate-200 focus:outline-none focus:border-indigo-400">
+              <option value="simple" ${viewerState.sortBy === 'simple' ? 'selected' : ''}>シンプル順</option>
+              <option value="pow" ${viewerState.sortBy === 'pow' ? 'selected' : ''}>累乗優先</option>
+              <option value="short" ${viewerState.sortBy === 'short' ? 'selected' : ''}>短い順</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 解リスト本体 -->
+        <div class="${isSheetMode ? 'flex-1 overflow-y-auto thin-scroll px-3.5 py-2.5 pb-safe' : 'flex flex-col'} gap-2">
+          ${
+            filtered.length === 0
+              ? `<div class="py-8 text-center text-slate-400 text-xs bg-slate-950/50 rounded-xl border border-slate-800">
+                  条件に一致する解はありませんでした。
+                 </div>`
+              : `<div class="flex flex-col gap-1.5">
+                  ${visible
+                    .map((item, idx) => {
+                      const isMatched = state.playerMatchedExpr && item.expr === state.playerMatchedExpr;
+                      return `
+                        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
+                          isMatched
+                            ? 'bg-emerald-950/85 border-emerald-400 ring-1 ring-emerald-400/50'
+                            : 'bg-slate-950/75 border-slate-800'
+                        }">
+                          <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="text-[10px] font-mono text-slate-500 shrink-0">#${idx + 1}</span>
+                            <span class="font-mono text-sm font-bold text-white truncate">${escapeHtml(item.expr)}</span>
+                            <span class="font-mono text-[11px] text-amber-300/80 shrink-0">=${state.target}</span>
+                            ${isMatched ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-black shrink-0">あなた</span>' : ''}
+                          </div>
+                          <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" data-action="copy-one" data-expr="${escapeHtml(item.expr)}" class="px-2 py-1 rounded-lg bg-slate-800 active:bg-slate-700 text-[10px] font-bold text-slate-200 border border-slate-700">
+                              コピー
+                            </button>
+                            ${
+                              isSheetMode
+                                ? `<button type="button" data-action="apply-expr" data-expr="${escapeHtml(item.expr)}" class="px-2 py-1 rounded-lg bg-emerald-600 active:bg-emerald-500 text-[10px] font-bold text-white">試す</button>`
+                                : ''
+                            }
+                          </div>
+                        </div>`;
+                    })
+                    .join('')}
+                </div>`
+          }
+
+          ${
+            filtered.length > viewerState.visibleCount
+              ? `<button type="button" data-action="load-more" class="mt-2 w-full py-2.5 rounded-xl bg-slate-800 active:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700">
+                  さらに表示（残り ${(filtered.length - viewerState.visibleCount).toLocaleString()} 件）
+                 </button>`
+              : ''
+          }
+        </div>
+      `;
+
+      // イベント登録
+      mountEl.querySelectorAll('[data-chip]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          haptic(8);
+          viewerState.filterChip = btn.dataset.chip;
+          viewerState.visibleCount = PAGE_SIZE;
+          renderSolutionsViewer(mountEl, isSheetMode);
+        });
+      });
+
+      const kwInput = mountEl.querySelector('[data-role="keyword-input"]');
+      if (kwInput) {
+        kwInput.addEventListener('input', (e) => {
+          viewerState.keyword = e.target.value;
+          viewerState.visibleCount = PAGE_SIZE;
+          const pos = e.target.selectionStart;
+          renderSolutionsViewer(mountEl, isSheetMode);
+          const nextInput = mountEl.querySelector('[data-role="keyword-input"]');
+          if (nextInput) {
+            nextInput.focus();
+            nextInput.setSelectionRange(pos, pos);
+          }
+        });
+      }
+
+      const sortSel = mountEl.querySelector('[data-role="sort-select"]');
+      if (sortSel) {
+        sortSel.addEventListener('change', (e) => {
+          viewerState.sortBy = e.target.value;
+          renderSolutionsViewer(mountEl, isSheetMode);
+        });
+      }
+
+      const copyAllBtn = mountEl.querySelector('[data-action="copy-all"]');
+      if (copyAllBtn) {
+        copyAllBtn.addEventListener('click', () => {
+          haptic(15);
+          const text = filtered.map((s) => `${s.expr} = ${state.target}`).join('\n');
+          copyToClipboard(text);
+          showToast(`${filtered.length} 件の解をコピーしました`);
+        });
+      }
+
+      const loadMoreBtn = mountEl.querySelector('[data-action="load-more"]');
+      if (loadMoreBtn) {
+        loadMoreBtn.addEventListener('click', () => {
+          haptic(10);
+          viewerState.visibleCount += PAGE_SIZE;
+          renderSolutionsViewer(mountEl, isSheetMode);
+        });
+      }
+
+      mountEl.querySelectorAll('[data-action="copy-one"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          haptic(10);
+          const expr = btn.dataset.expr;
+          copyToClipboard(`${expr} = ${state.target}`);
+          showToast(`コピー: ${expr} = ${state.target}`);
+        });
+      });
+
+      mountEl.querySelectorAll('[data-action="apply-expr"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          haptic(15);
+          applyExpressionStringToBuilder(btn.dataset.expr);
+          closeSolutionsSheet();
+          showToast('数式欄にセットしました');
+        });
+      });
+    }
+
+    function applyExpressionStringToBuilder(exprStr) {
+      const rawTokens = tokenizeExpressionString(exprStr);
+      if (!rawTokens) return;
+      const usedIndices = new Set();
+      const builderTokens = [];
+      for (const tok of rawTokens) {
+        if (tok.type === 'die') {
+          const idx = state.whiteDice.findIndex((v, i) => v === tok.value && !usedIndices.has(i));
+          if (idx === -1) return;
+          usedIndices.add(idx);
+          builderTokens.push({ type: 'die', dieIndex: idx, value: tok.value });
+        } else {
+          builderTokens.push(tok);
+        }
+      }
+      state.tokens = builderTokens;
+      hideStatusBanner();
+      renderWhiteDice(false);
+      renderExpression();
+    }
+
+    function openSolutionsSheet() {
+      haptic(12);
+      if (!state.solvedCurrent) {
+        state.stats.streak = 0;
+        state.viewedAllCurrent = true;
+        updateStatsUI();
+      }
+      viewerState.visibleCount = PAGE_SIZE;
+      el.sheetSubtitle.textContent = `目標 ${state.target}（${state.blackTens}+${state.blackOnes}） / 白 [ ${state.whiteDice.join(', ')} ]`;
+      renderSolutionsViewer(el.sheetSolutionsMount, true);
+      el.sheetBackdrop.classList.remove('hidden');
+    }
+
+    function closeSolutionsSheet() {
+      el.sheetBackdrop.classList.add('hidden');
+    }
+
+    /**
+     * ============================================================================
+     * 4. 描画・UIヘルパー
+     * ============================================================================
+     */
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function copyToClipboard(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      el.toast.textContent = msg;
+      el.toast.classList.remove('hidden', 'animate-pop');
+      void el.toast.offsetWidth;
+      el.toast.classList.add('animate-pop');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 1800);
+    }
+
+    function createPipMarkup(value, pipClass) {
+      const positions = PIP_POSITIONS[value] || [];
+      let html = '<div class="pip-grid">';
+      for (let i = 0; i < 9; i++) {
+        if (positions.includes(i)) {
+          const extra = value === 1 && pipClass === 'pip-dark' ? 'pip-red scale-125' : pipClass;
+          html += `<span class="pip ${extra}"></span>`;
+        } else {
+          html += '<span></span>';
+        }
+      }
+      html += '</div>';
+      return html;
+    }
+
+    function renderBlackDice(animate = false) {
+      el.blackDieTens.textContent = state.blackTens;
+      el.blackDieOnes.innerHTML =
+        createPipMarkup(state.blackOnes, 'pip-gold') +
+        `<span class="absolute bottom-0.5 right-1 text-[9px] font-black text-amber-300/80">${state.blackOnes}</span>`;
+      el.targetValue.textContent = state.target;
+
+      if (animate) {
+        [el.blackDieTens, el.blackDieOnes].forEach((d) => {
+          d.classList.remove('rolling');
+          void d.offsetWidth;
+          d.classList.add('rolling');
+        });
+      }
+    }
+
+    function getUsedDieIndices() {
+      const used = new Set();
+      for (const tok of state.tokens) {
+        if (tok.type === 'die') used.add(tok.dieIndex);
+      }
+      return used;
+    }
+
+    function renderWhiteDice(animate = false) {
+      const used = getUsedDieIndices();
+      el.whiteDiceContainer.innerHTML = '';
+
+      state.whiteDice.forEach((val, idx) => {
+        const isUsed = used.has(idx);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `die-base die-white w-14 h-14 max-w-full aspect-square flex items-center justify-center relative ${isUsed ? 'used' : ''} ${animate ? 'rolling' : ''}`;
+        btn.innerHTML =
+          createPipMarkup(val, 'pip-dark') +
+          `<span class="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[10px] font-black px-1.5 rounded-full border border-slate-600 shadow">${val}</span>` +
+          (isUsed
+            ? `<span class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-emerald-500 text-slate-950 text-[11px] font-black flex items-center justify-center shadow">✓</span>`
+            : '');
+
+        btn.addEventListener('click', () => {
+          haptic(10);
+          if (isUsed) removeDieToken(idx);
+          else addDieToken(idx);
+        });
+        el.whiteDiceContainer.appendChild(btn);
+      });
+
+      const remaining = 5 - used.size;
+      el.remainingBadge.textContent = remaining === 0 ? 'すべて使用済 ✔' : `残り ${remaining} 個`;
+      el.remainingBadge.className =
+        remaining === 0
+          ? 'text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40'
+          : 'text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+    }
+
+    function renderExpression() {
+      if (state.tokens.length === 0) {
+        el.exprTokens.innerHTML = '<span class="text-slate-500 text-xs font-medium">白サイコロや演算子をタップ...</span>';
+        el.livePreview.textContent = '';
+        return;
+      }
+
+      el.exprTokens.innerHTML = '';
+      state.tokens.forEach((tok) => {
+        const span = document.createElement('span');
+        if (tok.type === 'die') {
+          span.className = 'inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-white text-slate-950 font-black text-lg shadow-sm';
+          span.textContent = tok.value;
+        } else if (tok.type === 'op') {
+          const map = { '+': '+', '-': '−', '*': '×', '/': '÷', '^': '^' };
+          span.className = tok.value === '^' ? 'text-indigo-300 font-black px-0.5' : 'text-emerald-300 font-black px-0.5';
+          span.textContent = map[tok.value];
+        } else {
+          span.className = 'text-amber-300 font-black px-0.5';
+          span.textContent = tok.value;
+        }
+        el.exprTokens.appendChild(span);
+      });
+
+      const evalRes = evaluateTokens(state.tokens);
+      el.livePreview.textContent = evalRes.ok ? `= ${formatNumber(evalRes.value)}` : '';
+      el.exprTokens.scrollLeft = el.exprTokens.scrollWidth;
+    }
+
+    function formatNumber(num) {
+      if (Math.abs(num - Math.round(num)) < EPSILON) return String(Math.round(num));
+      return Number(num.toFixed(4)).toString();
+    }
+
+    function showStatusBanner(type, html) {
+      el.statusBanner.classList.remove('hidden', 'animate-pop');
+      void el.statusBanner.offsetWidth;
+      const styles = {
+        success: 'bg-emerald-950/90 border-emerald-400/60 text-emerald-100',
+        error: 'bg-rose-950/90 border-rose-500/50 text-rose-100',
+        info: 'bg-sky-950/90 border-sky-400/50 text-sky-100'
+      };
+      el.statusBanner.className = `rounded-xl px-3 py-2 text-xs font-bold border leading-snug animate-pop ${styles[type] || styles.info}`;
+      el.statusBanner.innerHTML = html;
+    }
+
+    function hideStatusBanner() {
+      el.statusBanner.classList.add('hidden');
+    }
+
+    function updateStatsUI() {
+      el.scoreSolved.textContent = state.stats.solved;
+      el.scoreStreak.textContent = state.stats.streak;
+    }
+
+    /**
+     * ============================================================================
+     * 5. 入力処理・回答判定・ヒント・出題保証
+     * ============================================================================
+     */
+    function addDieToken(dieIndex) {
+      if (getUsedDieIndices().has(dieIndex)) return;
+      const last = state.tokens[state.tokens.length - 1];
+      if (last && (last.type === 'die' || (last.type === 'paren' && last.value === ')'))) {
+        showStatusBanner('info', 'サイコロ同士の間には演算子を入れてください。');
+        return;
+      }
+      hideStatusBanner();
+      state.tokens.push({ type: 'die', dieIndex, value: state.whiteDice[dieIndex] });
+      renderWhiteDice(false);
+      renderExpression();
+    }
+
+    function removeDieToken(dieIndex) {
+      const idx = state.tokens.findIndex((t) => t.type === 'die' && t.dieIndex === dieIndex);
+      if (idx === -1) return;
+      state.tokens.splice(idx, 1);
+      hideStatusBanner();
+      renderWhiteDice(false);
+      renderExpression();
+    }
+
+    function addOpToken(op) {
+      const last = state.tokens[state.tokens.length - 1];
+      if (!last) {
+        showStatusBanner('info', '先頭には白サイコロか「(」を入れてください（単項マイナス不可）。');
+        return;
+      }
+      if (last.type === 'op') {
+        state.tokens[state.tokens.length - 1] = { type: 'op', value: op };
+      } else if (last.type === 'paren' && last.value === '(') {
+        showStatusBanner('info', '「(」の直後には白サイコロを入れてください。');
+        return;
+      } else {
+        state.tokens.push({ type: 'op', value: op });
+      }
+      hideStatusBanner();
+      renderExpression();
+    }
+
+    function addParenToken(paren) {
+      const last = state.tokens[state.tokens.length - 1];
+      if (paren === '(') {
+        if (last && (last.type === 'die' || (last.type === 'paren' && last.value === ')'))) {
+          showStatusBanner('info', '「(」の前には演算子を入れてください。');
+          return;
+        }
+      } else {
+        if (!last || last.type === 'op' || (last.type === 'paren' && last.value === '(')) {
+          showStatusBanner('info', '「)」の前には数字または「)」が必要です。');
+          return;
+        }
+      }
+      hideStatusBanner();
+      state.tokens.push({ type: 'paren', value: paren });
+      renderExpression();
+    }
+
+    function backspaceToken() {
+      if (state.tokens.length === 0) return;
+      state.tokens.pop();
+      hideStatusBanner();
+      renderWhiteDice(false);
+      renderExpression();
+    }
+
+    function clearTokens() {
+      state.tokens = [];
+      hideStatusBanner();
+      renderWhiteDice(false);
+      renderExpression();
+    }
+
+    function checkAnswer() {
+      haptic(18);
+      if (state.tokens.length === 0) {
+        showStatusBanner('error', '数式が入力されていません。');
+        return;
+      }
+      const used = getUsedDieIndices();
+      if (used.size < 5) {
+        showStatusBanner('error', `白サイコロをすべて使ってください（残り ${5 - used.size} 個）。`);
+        return;
+      }
+      const result = evaluateTokens(state.tokens);
+      if (!result.ok) {
+        showStatusBanner('error', `⚠️ ${result.error}`);
+        return;
+      }
+
+      if (Math.abs(result.value - state.target) < EPSILON) {
+        if (!state.solvedCurrent && !state.viewedAllCurrent) {
+          state.stats.solved += 1;
+          state.stats.streak += 1;
+          state.solvedCurrent = true;
+          updateStatsUI();
+        }
+        state.playerMatchedExpr = normalizePlayerTokens(state.tokens);
+        const allData = ensureAllSolutionsComputed();
+        showStatusBanner(
+          'success',
+          `<div class="flex items-center justify-between gap-2">
+            <span>🎉 <strong>大正解！</strong> (${state.target})</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="openSolutionsSheet()" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold">全${allData.solutions.length}解</button>
+              <button type="button" onclick="rollNewProblem()" class="px-2.5 py-1 rounded-lg bg-emerald-400 text-slate-950 text-[11px] font-black">次へ →</button>
+            </div>
+          </div>`
+        );
+        launchConfetti();
+      } else {
+        showStatusBanner('error', `❌ おしい！答えは <strong class="text-white underline">${formatNumber(result.value)}</strong> です（目標: ${state.target}）。`);
+      }
+    }
+
+    function showHint() {
+      haptic(10);
+      const data = ensureAllSolutionsComputed();
+      if (data.solutions.length === 0) {
+        showStatusBanner('error', 'この組み合わせでは解が見つかりませんでした。');
+        return;
+      }
+      const sorted = getFilteredAndSortedSolutions(data.solutions);
+      const best = (sorted[0] || data.solutions[0]).expr;
+      const ops = ['+', '−', '×', '÷', '^'].filter((o) => best.includes(o));
+
+      state.hintLevel = (state.hintLevel % 3) + 1;
+
+      if (state.hintLevel === 1) {
+        showStatusBanner('info', `💡 ヒント1/3：使う演算子の例 <span class="font-mono text-amber-300">[ ${ops.join(' ')} ]</span>（全${data.solutions.length}通り）`);
+      } else if (state.hintLevel === 2) {
+        const pairMatch = best.match(/[1-6]\s*[+−×÷^]\s*[1-6]/);
+        const step = pairMatch ? pairMatch[0] : best.slice(0, 7);
+        showStatusBanner('info', `💡 ヒント2/3：最初の1手は <span class="font-mono text-amber-300">${step}</span> を作ってみよう！`);
+      } else {
+        showStatusBanner('info', `💡 ヒント3/3（解答例）：<span class="font-mono text-amber-300">${best} = ${state.target}</span>`);
+      }
+    }
+
+    function randomInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function rollNewProblem() {
+      haptic(15);
+      let bTens = 30, bOnes = 2, target = 32, wDice = [2, 2, 3, 4, 5];
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const candTens = randomInt(1, 6) * 10;
+        const candOnes = randomInt(1, 6);
+        const candTarget = candTens + candOnes;
+        const candWhite = Array.from({ length: 5 }, () => randomInt(1, 6));
+        if (solveAllDicePuzzles(candWhite, candTarget, true).hasSolution) {
+          bTens = candTens;
+          bOnes = candOnes;
+          target = candTarget;
+          wDice = candWhite;
+          break;
+        }
+      }
+
+      state.blackTens = bTens;
+      state.blackOnes = bOnes;
+      state.target = target;
+      state.whiteDice = wDice;
+      state.tokens = [];
+      state.allSolutions = null;
+      state.playerMatchedExpr = null;
+      state.hintLevel = 0;
+      state.solvedCurrent = false;
+      state.viewedAllCurrent = false;
+
+      viewerState.filterChip = 'all';
+      viewerState.keyword = '';
+      viewerState.sortBy = 'simple';
+      viewerState.visibleCount = PAGE_SIZE;
+
+      hideStatusBanner();
+      renderBlackDice(true);
+      renderWhiteDice(true);
+      renderExpression();
+    }
+
+    /**
+     * ============================================================================
+     * 6. カスタム検証モード（タップ完結型）
+     * ============================================================================
+     */
+    function renderCustomControls() {
+      el.customBlackTensBtns.innerHTML = '';
+      [10, 20, 30, 40, 50, 60].forEach((v) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = v;
+        btn.className = `h-10 rounded-xl text-xs font-black border transition ${
+          state.customBlackTens === v
+            ? 'bg-amber-400 text-slate-950 border-amber-300 shadow'
+            : 'bg-slate-800 text-amber-200 border-slate-700'
+        }`;
+        btn.addEventListener('click', () => {
+          haptic(8);
+          state.customBlackTens = v;
+          renderCustomControls();
+        });
+        el.customBlackTensBtns.appendChild(btn);
+      });
+
+      el.customBlackOnesBtns.innerHTML = '';
+      [1, 2, 3, 4, 5, 6].forEach((v) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = v;
+        btn.className = `h-10 rounded-xl text-xs font-black border transition ${
+          state.customBlackOnes === v
+            ? 'bg-amber-400 text-slate-950 border-amber-300 shadow'
+            : 'bg-slate-800 text-amber-200 border-slate-700'
+        }`;
+        btn.addEventListener('click', () => {
+          haptic(8);
+          state.customBlackOnes = v;
+          renderCustomControls();
+        });
+        el.customBlackOnesBtns.appendChild(btn);
+      });
+
+      el.customTargetPreview.textContent = `目標: ${state.customBlackTens + state.customBlackOnes}`;
+
+      // 白サイコロ5スロット
+      el.customWhiteSlots.innerHTML = '';
+      state.customWhiteDice.forEach((val, idx) => {
+        const isSelected = state.customSelectedSlot === idx;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `die-base die-white h-13 aspect-square mx-auto w-full max-w-[56px] flex items-center justify-center relative ${
+          isSelected ? 'ring-2 ring-emerald-400 scale-105' : 'opacity-85'
+        }`;
+        btn.innerHTML =
+          createPipMarkup(val, 'pip-dark') +
+          `<span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[9px] font-black px-1.5 rounded-full border border-slate-600">${val}</span>`;
+        btn.addEventListener('click', () => {
+          haptic(8);
+          state.customSelectedSlot = idx;
+          renderCustomControls();
+        });
+        el.customWhiteSlots.appendChild(btn);
+      });
+
+      // 選択スロット用 1〜6 パレット
+      el.customWhitePaletteLabel.textContent = `白${state.customSelectedSlot + 1} の出目を選択:`;
+      el.customWhitePalette.innerHTML = '';
+      for (let v = 1; v <= 6; v++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = v;
+        const isCurrent = state.customWhiteDice[state.customSelectedSlot] === v;
+        btn.className = `h-10 rounded-xl text-sm font-black border transition ${
+          isCurrent
+            ? 'bg-emerald-500 text-slate-950 border-emerald-300 shadow'
+            : 'bg-slate-800 text-white border-slate-700'
+        }`;
+        btn.addEventListener('click', () => {
+          haptic(8);
+          state.customWhiteDice[state.customSelectedSlot] = v;
+          state.customSelectedSlot = (state.customSelectedSlot + 1) % 5;
+          renderCustomControls();
+        });
+        el.customWhitePalette.appendChild(btn);
+      }
+    }
+
+    function runCustomSearch() {
+      haptic(15);
+      state.blackTens = state.customBlackTens;
+      state.blackOnes = state.customBlackOnes;
+      state.target = state.blackTens + state.blackOnes;
+      state.whiteDice = [...state.customWhiteDice];
+      state.tokens = [];
+      state.playerMatchedExpr = null;
+      state.allSolutions = solveAllDicePuzzles(state.whiteDice, state.target, false);
+
+      viewerState.filterChip = 'all';
+      viewerState.keyword = '';
+      viewerState.sortBy = 'simple';
+      viewerState.visibleCount = PAGE_SIZE;
+
+      renderBlackDice(false);
+      renderWhiteDice(false);
+      renderExpression();
+
+      el.customSolutionsMount.classList.remove('hidden');
+      el.customSolutionsMount.classList.add('flex');
+      renderSolutionsViewer(el.customSolutionsMount, false);
+    }
+
+    function switchMode(mode) {
+      haptic(10);
+      state.mode = mode;
+      if (mode === 'play') {
+        el.tabPlay.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 text-white shadow transition';
+        el.tabCustom.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-300 hover:text-white transition';
+        el.playView.classList.remove('hidden');
+        el.customView.classList.add('hidden');
+        el.customView.classList.remove('flex');
+      } else {
+        el.tabCustom.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-400 text-slate-950 shadow transition';
+        el.tabPlay.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-300 hover:text-white transition';
+        el.playView.classList.add('hidden');
+        el.customView.classList.remove('hidden');
+        el.customView.classList.add('flex');
+        renderCustomControls();
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 7. 紙吹雪演出
+     * ============================================================================
+     */
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      const shell = document.getElementById('app-shell');
+      const ctx = canvas.getContext('2d');
+      canvas.width = shell.clientWidth;
+      canvas.height = shell.clientHeight;
+
+      const colors = ['#34d399', '#fbbf24', '#60a5fa', '#f472b6', '#ffffff'];
+      const particles = Array.from({ length: 55 }, () => ({
+        x: canvas.width * (0.2 + Math.random() * 0.6),
+        y: canvas.height * 0.25,
+        vx: (Math.random() - 0.5) * 9,
+        vy: -Math.random() * 8 - 2,
+        size: Math.random() * 6 + 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.25,
+        life: 65 + Math.random() * 20
+      }));
+
+      function frame() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        let alive = false;
+        for (const p of particles) {
+          if (p.life <= 0) continue;
+          alive = true;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.28;
+          p.rot += p.vrot;
+          p.life -= 1;
+
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.globalAlpha = Math.max(0, p.life / 70);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+          ctx.restore();
+        }
+        if (alive) requestAnimationFrame(frame);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    /**
+     * ============================================================================
+     * 8. イベント登録 & 起動
+     * ============================================================================
+     */
+    function setupEvents() {
+      el.tabPlay.addEventListener('click', () => switchMode('play'));
+      el.tabCustom.addEventListener('click', () => switchMode('custom'));
+      el.btnRoll.addEventListener('click', rollNewProblem);
+      el.btnBackspace.addEventListener('click', () => { haptic(8); backspaceToken(); });
+      el.btnClear.addEventListener('click', () => { haptic(12); clearTokens(); });
+      el.btnHint.addEventListener('click', showHint);
+      el.btnAllSolutions.addEventListener('click', openSolutionsSheet);
+      el.btnSubmit.addEventListener('click', checkAnswer);
+
+      // スマホ枠プレビュー切替（PC/タブレット画面用）
+      el.btnPhoneFrame.addEventListener('click', () => {
+        const active = document.body.classList.toggle('phone-frame-mode');
+        el.phoneFrameLabel.textContent = active ? '全幅' : '枠';
+      });
+
+      // 演算子・カッコ
+      document.querySelectorAll('[data-op]').forEach((btn) => {
+        btn.addEventListener('click', () => { haptic(8); addOpToken(btn.dataset.op); });
+      });
+      document.querySelectorAll('[data-paren]').forEach((btn) => {
+        btn.addEventListener('click', () => { haptic(8); addParenToken(btn.dataset.paren); });
+      });
+
+      // ボトムシート開閉
+      el.btnCloseSheet.addEventListener('click', closeSolutionsSheet);
+      el.sheetBackdrop.addEventListener('click', (e) => {
+        if (e.target === el.sheetBackdrop) closeSolutionsSheet();
+      });
+
+      // カスタムモード
+      el.btnApplyCustom.addEventListener('click', runCustomSearch);
+      el.btnCustomRandom.addEventListener('click', () => {
+        haptic(10);
+        state.customBlackTens = randomInt(1, 6) * 10;
+        state.customBlackOnes = randomInt(1, 6);
+        state.customWhiteDice = Array.from({ length: 5 }, () => randomInt(1, 6));
+        renderCustomControls();
+      });
+
+      // ルールモーダル
+      const closeRules = () => el.rulesModal.classList.add('hidden');
+      el.btnRules.addEventListener('click', () => { haptic(8); el.rulesModal.classList.remove('hidden'); });
+      el.btnCloseRules.addEventListener('click', closeRules);
+      el.btnCloseRulesBottom.addEventListener('click', closeRules);
+      el.rulesModal.addEventListener('click', (e) => {
+        if (e.target === el.rulesModal) closeRules();
+      });
+
+      // PCキーボード互換
+      window.addEventListener('keydown', (e) => {
+        if (!el.rulesModal.classList.contains('hidden')) {
+          if (e.key === 'Escape') closeRules();
+          return;
+        }
+        if (!el.sheetBackdrop.classList.contains('hidden')) {
+          if (e.key === 'Escape') closeSolutionsSheet();
+          return;
+        }
+        if (state.mode !== 'play') return;
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+
+        if (e.key >= '1' && e.key <= '6') {
+          const num = parseInt(e.key, 10);
+          const used = getUsedDieIndices();
+          const idx = state.whiteDice.findIndex((v, i) => v === num && !used.has(i));
+          if (idx !== -1) {
+            e.preventDefault();
+            addDieToken(idx);
+          }
+        } else if (['+', '-', '*', '/', '^'].includes(e.key)) {
+          e.preventDefault();
+          addOpToken(e.key);
+        } else if (e.key === '(' || e.key === ')') {
+          e.preventDefault();
+          addParenToken(e.key);
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          backspaceToken();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          clearTokens();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          checkAnswer();
+        }
+      });
+    }
+
+    window.addEventListener('load', () => {
+      renderCustomControls();
+      setupEvents();
+      rollNewProblem();
+    });
+  </script>
+</body>
+</html>
